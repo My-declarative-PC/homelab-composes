@@ -1,7 +1,7 @@
 services:
   xray-client:
     extends:
-      file: ../xray-client/xray-compose-base.yaml
+      file: ../../available/xray-client/xray-compose-base.yaml
       service: xray-client
     volumes:
       - type: bind
@@ -23,7 +23,7 @@ services:
         interface_name: vpn0
   xray-subscription-manager:
     extends:
-      file: ../xray-subscription-manager/subscription-compose-base.yaml
+      file: ../../available/xray-subscription-manager/subscription-compose-base.yaml
       service: xray-subscription-manager
     volumes:
       - type: bind

@@ -1,4 +1,13 @@
-# Аппаратное ускорение Jellyfin
+# Jellyfin
+
+Jellyfin использует общий [Xray Gateway](../xray-gateway/README.md).
+Сначала подготовьте хост и `xray-vpn`; затем перенесите приложение по
+[инструкции миграции](../xray-gateway/README.md#миграция-с-amneziawg).
+TCP `8096`/`8920` и UDP `7359`/`1900` публикуются самим Jellyfin.
+Мультикаст DLNA и UDP discovery не гарантируются одной публикацией портов:
+проверьте их отдельно с устройства в LAN.
+
+## Аппаратное ускорение Jellyfin
 
 Этот Compose запускает Jellyfin на Intel Core i3-7130U со встроенной графикой
 Intel HD Graphics 620. Сервис `jellyfin` передаёт `/dev/dri` в контейнер

@@ -11,20 +11,15 @@ services:
       TZ: ${TZ:-Europe/Moscow}
       TOKEN: ${TOKEN:-token}
       MANAGER: ${MANAGER:-manager}
-    network_mode: service:amneziawg_rsstt
-    depends_on:
-      amneziawg_rsstt:
-        condition: service_healthy
-        restart: true
-  #
-  # VPN
-  #
-  amneziawg_rsstt:
-    extends:
-      file: ../../available/amneziawg-client/amneziawg-compose-base.yaml
-      service: amneziawg-client
-    volumes:
-      - ./${CONTAINER_NAME}_data/amneziawg:/config:Z
+    networks:
+      xray-vpn:
+        gw_priority: 100
+    dns:
+      - ${VPN_APP_DNS:-1.1.1.1}
+    cap_drop: [NET_RAW]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
   #
   # BeckUps
   #
@@ -37,6 +32,11 @@ services:
       - ./${CONTAINER_NAME}_data:/backup_data:ro,z
     environment:
       BACKUP_CRON: "0 40 3 * * *"
+      RESTIC_BACKUP_ARGS: >-
+        --tag docker-${CONTAINER_NAME}
+        --skip-if-unchanged
+        --verbose
+        --exclude /backup_data/amneziawg
   ## prune
   prune_restic__rsstt:
     extends:
@@ -53,5 +53,7 @@ services:
 # NetWorks
 #
 networks:
+  xray-vpn:
+    external: true
   apprise_notification: 
     external: true
