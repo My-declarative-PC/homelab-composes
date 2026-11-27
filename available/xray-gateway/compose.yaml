@@ -1,0 +1,51 @@
+services:
+  xray-client:
+    extends:
+      file: ../xray-client/xray-compose-base.yaml
+      service: xray-client
+    volumes:
+      - type: bind
+        source: ./xray_data/config
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z
+      - type: bind
+        source: ./xray_data/runtime
+        target: /run/xray
+        bind:
+          create_host_path: false
+          selinux: Z
+    networks:
+      xray-vpn:
+        ipv4_address: ${VPN_GATEWAY_ADDRESS:-172.28.240.2}
+        interface_name: vpn0
+  xray-subscription-manager:
+    extends:
+      file: ../xray-subscription-manager/subscription-compose-base.yaml
+      service: xray-subscription-manager
+    volumes:
+      - type: bind
+        source: ./xray_data/config
+        target: /config
+        bind:
+          create_host_path: false
+          selinux: z
+      - type: bind
+        source: ./xray_data/subscription
+        target: /subscription
+        bind:
+          create_host_path: false
+          selinux: Z
+      - type: bind
+        source: ./xray_data/secrets
+        target: /run/secrets
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: Z
+
+networks:
+  xray-vpn:
+    external: true
