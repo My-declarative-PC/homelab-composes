@@ -1,0 +1,10 @@
+[Unit]
+Description=Fail-closed firewall for Xray Docker clients
+After=systemd-sysctl.service nftables.service firewalld.service
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /etc/xray-vpn/host.py protect
+ExecReload=/usr/bin/python3 /etc/xray-vpn/host.py protect

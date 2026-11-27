@@ -1,0 +1,12 @@
+[Unit]
+Description=Route protected Docker traffic to Xray
+After=docker.service xray-vpn-protect.service
+Requires=docker.service xray-vpn-protect.service
+PartOf=docker.service
+ConditionPathExists=/sys/class/net/br-xray-vpn
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /etc/xray-vpn/host.py connect
+ExecReload=/usr/bin/python3 /etc/xray-vpn/host.py connect

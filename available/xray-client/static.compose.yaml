@@ -1,0 +1,16 @@
+services:
+  xray-client:
+    extends:
+      file: xray-compose-base.yaml
+      service: xray-client
+    volumes:
+      - ./xray_data/config:/config:ro,z
+      - ./xray_data/runtime:/run/xray:Z
+    networks:
+      xray-vpn:
+        ipv4_address: ${VPN_GATEWAY_ADDRESS:-172.28.240.2}
+        interface_name: vpn0
+
+networks:
+  xray-vpn:
+    external: true
