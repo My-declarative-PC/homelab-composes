@@ -22,7 +22,7 @@ def publish(path, value, mode=0o600):
     data = canonical(value) + b"\n"
     try:
         with open(path, "rb") as old:
-            if old.read(MAX_BYTES + 1) == data:
+            if old.read(len(data) + 1) == data:
                 return False
     except FileNotFoundError:
         pass
@@ -45,10 +45,10 @@ def publish(path, value, mode=0o600):
     return True
 
 
-def read_json(path):
+def read_json(path, limit=MAX_BYTES):
     with open(path, "rb") as file:
-        data = file.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
+        data = file.read(limit + 1)
+    if len(data) > limit:
         raise ValueError("oversized document")
     return json.loads(data)
 
@@ -109,6 +109,8 @@ def sanitize(outbound):
     if not isinstance(settings.get("id"), str) or not settings["id"]:
         raise ValueError("missing VLESS user")
     settings.setdefault("encryption", "none")
+    if not isinstance(settings["encryption"], str) or not settings["encryption"]:
+        raise ValueError("invalid VLESS encryption")
 
     stream = mapping(outbound.get("streamSettings"))
     network, security = stream.get("network"), stream.get("security")
@@ -119,7 +121,7 @@ def sanitize(outbound):
         # `extra` overrides the surrounding XHTTP settings. A second transport
         # can contain its own socket options and TLS file paths; do not import it.
         extra = mapping(xhttp.get("extra", {}))
-        if "downloadSettings" in xhttp or "downloadSettings" in extra:
+        if any(key.lower() == "downloadsettings" for key in (*xhttp, *extra)):
             raise ValueError("separate XHTTP download transport is not supported")
         xhttp = copy.deepcopy(xhttp)
         reality = select_fields(

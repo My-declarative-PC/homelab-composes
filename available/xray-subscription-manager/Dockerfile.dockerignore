@@ -1,0 +1,7 @@
+**
+!available/
+!available/xray-client/
+!available/xray-client/profile.py
+!available/xray-subscription-manager/
+!available/xray-subscription-manager/src/
+!available/xray-subscription-manager/src/*.py
