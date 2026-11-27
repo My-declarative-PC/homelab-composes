@@ -37,11 +37,3 @@ HTTPS origin и ограничивают размер ответа. Времен
 `desired.json` доступен на чтение группе шлюза (`0640`). Атомарная замена
 `desired.json` происходит только при изменении параметров. Новый файл
 применяется при следующем запуске Xray, **без сигнала, watcher или перезапуска**.
-
-Проверка без Docker из корня репозитория:
-
-```sh
-PYTHONDONTWRITEBYTECODE=1 \
-PYTHONPATH=available/xray-subscription-manager/src:available/xray-client \
-python3 -m unittest discover -s available/xray-subscription-manager/tests -v
-```
