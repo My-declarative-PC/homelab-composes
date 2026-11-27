@@ -162,6 +162,15 @@ class ParserTests(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             parse(encode(source))
+        settings = source["outbounds"][0]["streamSettings"]["xhttpSettings"]
+        settings["Extra"] = settings.pop("extra")
+        with self.assertRaises(ValueError):
+            parse(encode(source))
+        settings["Extra"]["DownloadSettingſ"] = settings["Extra"].pop(
+            "DownloadSettings"
+        )
+        with self.assertRaises(ValueError):
+            parse(encode(source))
 
     def test_rejects_malformed_account_and_transport(self):
         malformed = ws()

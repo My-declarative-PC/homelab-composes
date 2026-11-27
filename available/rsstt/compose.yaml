@@ -32,11 +32,6 @@ services:
       - ./${CONTAINER_NAME}_data:/backup_data:ro,z
     environment:
       BACKUP_CRON: "0 40 3 * * *"
-      RESTIC_BACKUP_ARGS: >-
-        --tag docker-${CONTAINER_NAME}
-        --skip-if-unchanged
-        --verbose
-        --exclude /backup_data/amneziawg
   ## prune
   prune_restic__rsstt:
     extends:

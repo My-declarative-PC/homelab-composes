@@ -165,7 +165,13 @@ def sanitize(outbound):
         )
         # `extra` overrides the surrounding XHTTP settings. A second transport
         # can contain its own socket options and TLS file paths; do not import it.
-        extra = mapping(xhttp.get("extra", {}))
+        # Go's JSON decoder matches struct fields case-insensitively.
+        extra_fields = [value for key, value in xhttp.items() if key.lower() == "extra"]
+        if len(extra_fields) > 1:
+            raise ValueError("ambiguous XHTTP extra settings")
+        extra = mapping(extra_fields[0]) if extra_fields else {}
+        if any(not key.isascii() for key in (*xhttp, *extra)):
+            raise ValueError("invalid XHTTP field name")
         if any(key.lower() == "downloadsettings" for key in (*xhttp, *extra)):
             raise ValueError("separate XHTTP download transport is not supported")
         text_fields(xhttp, "host path mode")
