@@ -1,8 +1,8 @@
 # Xray Client
 
-Один прозрачный шлюз для независимых Compose-проектов. `xray-compose-base.yaml`
-подключается через `extends`; `static.compose.yaml` запускает шлюз без менеджера
-подписок. Образ берёт официальный Xray-core `26.11.9` и добавляет утилиты
+Один прозрачный шлюз для независимых Compose-проектов. Сервис `xray-client`
+объявлен в [Xray Gateway](../xray-gateway/compose.yaml).
+Образ берёт официальный Xray-core `26.11.9` и добавляет утилиты
 сетевой инициализации. `latest`, Docker Socket, `privileged`, открытые прокси и
 API не используются.
 
@@ -69,8 +69,9 @@ Docker; `xray-vpn-protect.service` устанавливает фильтр ра�
 
 ## Статическая конфигурация и клиентские проекты
 
-Создайте `xray_data/config/` с правом чтения для группы `PGID` (по умолчанию
-1000), скопируйте туда `desired.json` с правами `0640` и той же группой.
+Из `available/xray-gateway/` создайте `xray_data/config/` с правом чтения
+для группы `PGID` (по умолчанию 1000), скопируйте туда `desired.json` с правами
+`0640` и той же группой.
 Создайте `xray_data/runtime/` с владельцем root и правами `0700`. Монты
 разделены; входной каталог монтируется read-only. Конфигурация должна
 содержать один VLESS outbound с XHTTP+REALITY или WS+TLS; поддерживаются
@@ -84,10 +85,16 @@ WS, но помечает его устаревшим. На старте фор�
 переключает профиль работающего Xray.
 
 ```sh
-docker compose -f static.compose.yaml config --quiet
-docker compose -f static.compose.yaml up -d --build
-docker compose -f static.compose.yaml restart xray-client
+docker compose config --quiet xray-client
+docker compose up -d --build xray-client
 ```
+
+Если менеджер уже запущен, сначала остановите его командой
+`docker compose stop xray-subscription-manager`, чтобы он не перезаписал
+ваш статический профиль. При переходе со старого `static.compose.yaml`
+используйте прежнее имя Compose-проекта или остановите старый шлюз перед
+запуском нового; его каталог `xray_data/` остаётся на месте, перенесите
+нужный статический профиль в `available/xray-gateway/xray_data/config/`.
 
 Клиентам нужны внешняя сеть `xray-vpn` с наибольшим `gw_priority`, явный `dns`
 (например, `1.1.1.1`, который пойдёт через TUN), `cap_drop: [NET_RAW]` и
