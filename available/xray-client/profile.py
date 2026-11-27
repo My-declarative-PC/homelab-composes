@@ -146,6 +146,7 @@ def sanitize(outbound):
             "curvePreferences pinnedPeerCertSha256 verifyPeerCertByName enableSessionResumption",
         )
         # Never import certificates, file paths, or trust overrides.
+        tls["useSystemCA"] = True
         transport = {
             "network": "ws",
             "security": "tls",

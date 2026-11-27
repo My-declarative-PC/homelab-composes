@@ -10,7 +10,7 @@ mount -t tmpfs tmpfs /run
 mkdir /run/netns
 ip link set lo up
 sysctl -qw net.ipv4.ip_forward=1
-ip link add br-xray-vpn type bridge
+ip link add br-xray-vpn address 02:00:00:00:00:01 type bridge
 ip addr add 172.28.240.1/24 dev br-xray-vpn
 ip link set br-xray-vpn up
 
@@ -36,7 +36,8 @@ ip -n lan addr add 192.0.2.2/24 dev remote
 ip -n lan addr add 93.184.216.34/32 dev remote
 ip -n lan link set remote up
 ip -n lan route add default via 192.0.2.1
-ip route add 93.184.216.34/32 via 192.0.2.2
+ip route add default via 192.0.2.2
+sysctl -qw net.ipv4.conf.br-xray-vpn.rp_filter=2
 
 cat >/run/settings.json <<'EOF'
 {"local_ipv4":["192.0.2.0/24"],"secondary_ipv4":["10.42.0.2"]}
@@ -67,6 +68,10 @@ assert socket.create_connection(("93.184.216.34", 8080), 2).recv(16) == b"gatewa
 '
 wait "$listener"
 trap - EXIT
+if [ -n "${XRAY_TEST_BIN:-}" ]; then
+	. ./test-tun.sh
+	test_tun
+fi
 ip netns exec client ping -q -c1 -W1 192.0.2.2
 ip netns exec lan ping -q -c1 -W1 172.28.240.130
 ip -4 route del default via 172.28.240.2 dev br-xray-vpn metric 10 table 219

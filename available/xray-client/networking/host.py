@@ -103,12 +103,15 @@ table inet xray_vpn {{
     chain forward {{
         type filter hook forward priority -10; policy accept;
         iifname "{BRIDGE}" meta nfproto ipv6 counter drop
+        iifname "{BRIDGE}" ct direction reply ct mark & {MARK} == {MARK} return
+        iifname "{BRIDGE}" ip saddr != {subnet} counter drop
         iifname "{BRIDGE}" ip saddr {subnet} ip saddr != {{ {gateway}, {xray} }} jump client_forward
         ip saddr @secondary4 jump client_forward
     }}
     chain input {{
         type filter hook input priority -10; policy accept;
         iifname "{BRIDGE}" meta nfproto ipv6 counter drop
+        iifname "{BRIDGE}" ip saddr != {subnet} counter drop
         iifname "{BRIDGE}" ip saddr {subnet} ip saddr != {{ {gateway}, {xray} }} jump client_input
         ip saddr @secondary4 jump client_input
     }}
@@ -118,7 +121,7 @@ table inet xray_vpn {{
     }}
     chain symmetric_transit {{
         type nat hook postrouting priority 90; policy accept;
-        oifname "{BRIDGE}" ip saddr {subnet} meta mark & {MARK} == {MARK} rt ip nexthop {xray} snat ip to {gateway}
+        oifname "{BRIDGE}" ip saddr {subnet} meta mark & {MARK} == {MARK} rt ip nexthop {xray} ct mark set ct mark | {MARK} snat ip to {gateway}
     }}
 }}
 '''
@@ -190,6 +193,9 @@ def connect(settings):
     # The host is both ingress and egress for client transit; do not advertise
     # Xray as a next hop to clients via ICMP redirects.
     run("sysctl", "-qw", f"net.ipv4.conf.{BRIDGE}.send_redirects=0")
+    # The VPN returns packets with remote source addresses over this bridge.
+    # Loose reverse-path validation is needed here, not on the uplink.
+    run("sysctl", "-qw", f"net.ipv4.conf.{BRIDGE}.rp_filter=2")
     run(
         "ip",
         "-4",

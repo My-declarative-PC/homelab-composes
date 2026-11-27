@@ -3,3 +3,4 @@
 !entrypoint.sh
 !healthcheck.sh
 !profile.py
+!setup-network.sh
