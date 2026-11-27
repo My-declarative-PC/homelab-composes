@@ -22,7 +22,8 @@ test_tun() (
 	ip netns exec lan python3 "$fixture/test-tun.py" serve >/run/peer.log 2>&1 &
 	pids="$pids $!"
 	ip netns exec lan "$XRAY_TEST_BIN" run -c /run/server.json >/run/server.log 2>&1 &
-	pids="$pids $!"
+	server_pid=$!
+	pids="$pids $server_pid"
 	ip netns exec gateway env SSL_CERT_FILE=/run/cert.pem \
 		"$XRAY_TEST_BIN" run -c /run/active.json >/run/xray.log 2>&1 &
 	gateway_pid=$!
@@ -58,6 +59,13 @@ EOF
 	fi
 	[ "$(fetch second)" = "через VPN" ]
 	ip netns exec client python3 "$fixture/test-tun.py" udp
+	kill "$server_pid"
+	wait "$server_pid" || :
+	if fetch client >/dev/null 2>&1; then
+		echo "traffic succeeded after test VPN server stopped" >&2
+		exit 1
+	fi
+	kill -0 "$gateway_pid"
 	kill "$gateway_pid"
 	wait "$gateway_pid" || :
 	if fetch client >/dev/null 2>&1; then
@@ -70,5 +78,5 @@ EOF
 		exit 1
 	fi
 	nft list chain inet observed wan | grep -q 'counter packets 0 bytes 0'
-	echo "Native TUN: HTTPS from two clients, UDP/53, gateway stop and zero direct packets"
+	echo "Native TUN: two clients, UDP/53, server and gateway stop, zero direct packets"
 )

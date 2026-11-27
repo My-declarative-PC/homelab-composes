@@ -58,7 +58,7 @@ c.sendall(b"gateway")
 ' >/run/gateway.log &
 listener=$!
 trap 'kill "$listener" 2>/dev/null || :' EXIT
-until grep -q ready /run/gateway.log; do
+until grep -q ready /run/gateway.log 2>/dev/null; do
 	kill -0 "$listener"
 	sleep .05
 done
@@ -74,6 +74,57 @@ if [ -n "${XRAY_TEST_BIN:-}" ]; then
 fi
 ip netns exec client ping -q -c1 -W1 192.0.2.2
 ip netns exec lan ping -q -c1 -W1 172.28.240.130
+
+# Simulate a Docker-published IPv4 port and assert the original LAN source
+# and reverse NAT while the actual gateway is absent.
+nft -f - <<'EOF'
+table ip lab_ports {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        ip daddr 192.0.2.1 tcp dport 18096 dnat to 172.28.240.130:8096
+    }
+}
+EOF
+ip netns exec client python3 -u -c '
+import socket
+s = socket.socket()
+s.bind(("172.28.240.130", 8096))
+s.listen()
+print("ready")
+c, peer = s.accept()
+assert peer[0] == "192.0.2.2"
+c.sendall(b"lan")
+' >/run/lan-server.log &
+listener=$!
+trap 'kill "$listener" 2>/dev/null || :' EXIT
+until grep -q ready /run/lan-server.log 2>/dev/null; do
+	kill -0 "$listener"
+	sleep .05
+done
+ip netns exec lan python3 -c '
+import socket
+assert socket.create_connection(("192.0.2.1", 18096), 2).recv(16) == b"lan"
+'
+wait "$listener"
+trap - EXIT
+
+# Both endpoints can use IPv6 in this isolated fixture; only forwarding
+# from the protected bridge is forbidden by the host rules.
+sysctl -qw net.ipv6.conf.all.forwarding=1
+ip -6 addr add 2001:db8:10::1/64 dev br-xray-vpn nodad
+ip -6 addr add 2001:db8:20::1/64 dev uplink nodad
+ip -n client -6 addr add 2001:db8:10::2/64 dev eth0 nodad
+ip -n client -6 route add default via 2001:db8:10::1
+ip -n client -6 neigh replace 2001:db8:10::1 lladdr 02:00:00:00:00:01 nud permanent dev eth0
+ip -n lan -6 addr add 2001:db8:20::2/64 dev remote nodad
+ip -n lan -6 route add default via 2001:db8:20::1
+ping -6 -q -c1 -W1 2001:db8:20::2 >/dev/null
+if ip netns exec client ping -6 -q -c1 -W1 2001:db8:20::2 >/dev/null 2>&1; then
+	echo "unexpected IPv6 egress" >&2
+	exit 1
+fi
+nft list chain inet xray_vpn forward | grep -Eq 'nfproto ipv6 counter packets [1-9][0-9]*'
+
 ip -4 route del default via 172.28.240.2 dev br-xray-vpn metric 10 table 219
 ip -4 rule del pref 21900
 
@@ -100,7 +151,7 @@ s.accept()
 ' >/run/remote.log &
 listener=$!
 trap 'kill "$listener" 2>/dev/null || :' EXIT
-until grep -q ready /run/remote.log; do
+until grep -q ready /run/remote.log 2>/dev/null; do
 	kill -0 "$listener"
 	sleep .05
 done
@@ -118,4 +169,4 @@ ip -n client route replace default via 10.42.0.1 dev eth1
 python3 host.py protect /run/settings.json # Reset counters as well.
 blocked
 grep_drop
-echo "Routing, symmetric SNAT, LAN, and independent egress guard passed"
+echo "Routing, symmetric SNAT, LAN DNAT, IPv6 and independent egress guard passed"
