@@ -30,9 +30,10 @@ def parse_uri(line):
     network = options.get("type", "")
     security = options.get("security", "")
     stream = {"network": network, "security": security}
+    port = url.port
     settings = {
         "address": url.hostname,
-        "port": url.port or 443,
+        "port": 443 if port is None else port,
         "id": unquote(url.username),
         "encryption": options.get("encryption", "none"),
     }

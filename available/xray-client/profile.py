@@ -1,5 +1,6 @@
 """The shared trust boundary for manual and subscription Xray profiles."""
 
+import base64
 import copy
 import ipaddress
 import json
@@ -76,8 +77,37 @@ def validate_address(address):
         ):
             raise ValueError("invalid endpoint") from None
     else:
-        if ip.version != 4 or not ip.is_global:
+        if ip.version != 4 or not ip.is_global or ip.is_multicast:
             raise ValueError("endpoint must be publicly routed IPv4")
+
+
+def text_fields(obj, names):
+    for name in names.split():
+        if name in obj:
+            value = obj[name]
+            if not isinstance(value, str) or any(ord(char) < 32 for char in value):
+                raise ValueError("invalid transport or account field")
+
+
+def http_headers(obj):
+    fields = mapping(obj.get("headers", {}))
+    for name, value in fields.items():
+        if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9a-zA-Z-]+", name):
+            raise ValueError("invalid HTTP header name")
+        if (
+            not isinstance(value, str)
+            or "\r" in value
+            or "\n" in value
+            or "\x00" in value
+        ):
+            raise ValueError("invalid HTTP header value")
+
+
+def raw_key(value, size):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError("invalid REALITY key encoding")
+    if len(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))) != size:
+        raise ValueError("invalid REALITY key length")
 
 
 def sanitize(outbound):
@@ -106,11 +136,26 @@ def sanitize(outbound):
     validate_address(settings.get("address"))
     if type(settings.get("port")) is not int or not 1 <= settings["port"] <= 65535:
         raise ValueError("invalid endpoint port")
-    if not isinstance(settings.get("id"), str) or not settings["id"]:
-        raise ValueError("missing VLESS user")
     settings.setdefault("encryption", "none")
-    if not isinstance(settings["encryption"], str) or not settings["encryption"]:
+    text_fields(settings, "id encryption flow email")
+    user = settings.get("id", "")
+    if not (
+        0 < len(user.encode()) <= 30
+        or re.fullmatch(
+            r"[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", user, re.I
+        )
+    ):
+        raise ValueError("invalid VLESS user")
+    if settings["encryption"] != "none" and not settings["encryption"].startswith(
+        "mlkem768x25519plus."
+    ):
         raise ValueError("invalid VLESS encryption")
+    if settings.get("flow", "") not in (
+        "",
+        "xtls-rprx-vision",
+        "xtls-rprx-vision-udp443",
+    ):
+        raise ValueError("invalid VLESS flow")
 
     stream = mapping(outbound.get("streamSettings"))
     network, security = stream.get("network"), stream.get("security")
@@ -123,13 +168,36 @@ def sanitize(outbound):
         extra = mapping(xhttp.get("extra", {}))
         if any(key.lower() == "downloadsettings" for key in (*xhttp, *extra)):
             raise ValueError("separate XHTTP download transport is not supported")
+        text_fields(xhttp, "host path mode")
+        if xhttp.get("mode", "") not in (
+            "",
+            "auto",
+            "packet-up",
+            "stream-up",
+            "stream-one",
+        ):
+            raise ValueError("invalid XHTTP mode")
+        http_headers(xhttp)
+        http_headers(extra)
         xhttp = copy.deepcopy(xhttp)
         reality = select_fields(
             mapping(stream.get("realitySettings")),
             "serverName fingerprint password publicKey shortId spiderX mldsa65Verify",
         )
-        if not (reality.get("publicKey") or reality.get("password")):
-            raise ValueError("missing REALITY public key")
+        text_fields(
+            reality,
+            "serverName fingerprint password publicKey shortId spiderX mldsa65Verify",
+        )
+        raw_key(reality.get("password") or reality.get("publicKey"), 32)
+        if not re.fullmatch(r"(?:[0-9a-f]{2}){0,8}", reality.get("shortId", ""), re.I):
+            raise ValueError("invalid REALITY short ID")
+        if reality.get("mldsa65Verify"):
+            raw_key(reality["mldsa65Verify"], 1952)
+        spider = reality.get("spiderX", "")
+        if spider and (
+            not spider.startswith("/") or re.search(r"%(?![A-Fa-f0-9]{2})", spider)
+        ):
+            raise ValueError("invalid REALITY spider path")
         transport = {
             "network": "xhttp",
             "security": "reality",
@@ -145,6 +213,19 @@ def sanitize(outbound):
             "serverName fingerprint alpn minVersion maxVersion cipherSuites "
             "curvePreferences pinnedPeerCertSha256 verifyPeerCertByName enableSessionResumption",
         )
+        text_fields(ws, "path host")
+        http_headers(ws)
+        text_fields(
+            tls,
+            "serverName fingerprint minVersion maxVersion cipherSuites pinnedPeerCertSha256 verifyPeerCertByName",
+        )
+        for name in ("alpn", "curvePreferences"):
+            if name in tls and not (
+                isinstance(tls[name], str)
+                or isinstance(tls[name], list)
+                and all(isinstance(item, str) for item in tls[name])
+            ):
+                raise ValueError("invalid TLS list")
         # Never import certificates, file paths, or trust overrides.
         tls["useSystemCA"] = True
         transport = {
@@ -157,10 +238,21 @@ def sanitize(outbound):
         raise ValueError("unsupported transport/security combination")
     result = {"protocol": "vless", "settings": settings, "streamSettings": transport}
     if "mux" in outbound:
-        result["mux"] = select_fields(
+        mux = select_fields(
             mapping(outbound["mux"]),
             "enabled concurrency xudpConcurrency xudpProxyUDP443",
         )
+        if "enabled" in mux and type(mux["enabled"]) is not bool:
+            raise ValueError("invalid MUX toggle")
+        if any(
+            type(mux[name]) is not int or not -32768 <= mux[name] <= 32767
+            for name in ("concurrency", "xudpConcurrency")
+            if name in mux
+        ):
+            raise ValueError("invalid MUX concurrency")
+        if mux.get("xudpProxyUDP443", "") not in ("", "reject", "allow", "skip"):
+            raise ValueError("invalid MUX UDP/443 mode")
+        result["mux"] = mux
     canonical(result)
     return result
 

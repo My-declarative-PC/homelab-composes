@@ -1,11 +1,17 @@
 import base64
 from http.client import HTTPMessage
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
 from pathlib import Path
+import shutil
+import ssl
 import stat
+import subprocess
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request
 
@@ -157,6 +163,25 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse(encode(source))
 
+    def test_rejects_malformed_account_and_transport(self):
+        malformed = ws()
+        malformed["outbounds"][0]["settings"]["vnext"][0]["users"][0]["id"] = (
+            "broken-id" * 6
+        )
+        bad_mux = ws()
+        bad_mux["outbounds"][0]["mux"]["concurrency"] = "four"
+        bad_tls = ws()
+        bad_tls["outbounds"][0]["streamSettings"]["tlsSettings"]["alpn"] = [42]
+        bad_reality = ws()
+        bad_reality["outbounds"][0]["streamSettings"] = {
+            "network": "xhttp",
+            "security": "reality",
+            "realitySettings": {"publicKey": "short"},
+        }
+        for profile in (malformed, bad_mux, bad_tls, bad_reality):
+            with self.assertRaises(ValueError):
+                parse(encode(profile))
+
 
 class SelectorTests(unittest.TestCase):
     def test_selection(self):
@@ -229,7 +254,9 @@ class ManagerTests(unittest.TestCase):
     def test_http_and_parse_errors_preserve_files(self):
         self.manager.update()
         previous = {p.name: p.read_bytes() for p in self.directory.iterdir()}
-        for error in (FetchError("HTTP status 502"), b"[]"):
+        broken_tls = ws()
+        broken_tls["outbounds"][0]["streamSettings"]["tlsSettings"]["fingerprint"] = 7
+        for error in (FetchError("HTTP status 502"), b"[]", encode(broken_tls)):
             self.body = error
             with self.assertLogs("subscription") as logs:
                 self.manager.update()
@@ -298,3 +325,64 @@ class TransportTests(unittest.TestCase):
             SameOrigin().redirect_request(
                 Request(URL), None, 302, "", {}, "https://else.example.com/token"
             )
+
+    @unittest.skipUnless(shutil.which("openssl"), "openssl required for local HTTPS")
+    def test_tls_and_recommended_interval_over_real_https(self):
+        body = encode(ws())
+
+        class Fixture(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.headers.get("User-Agent") != "synthetic-agent":
+                    self.send_error(400)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("profile-update-interval", "2")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            cert, key = Path(directory) / "cert.pem", Path(directory) / "key.pem"
+            subprocess.run(
+                [
+                    "openssl",
+                    "req",
+                    "-x509",
+                    "-newkey",
+                    "rsa:2048",
+                    "-nodes",
+                    "-days",
+                    "1",
+                    "-subj",
+                    "/CN=localhost",
+                    "-addext",
+                    "subjectAltName=IP:127.0.0.1",
+                    "-keyout",
+                    str(key),
+                    "-out",
+                    str(cert),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(cert, key)
+                server.socket = tls.wrap_socket(server.socket, server_side=True)
+                worker = threading.Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    url = f"https://127.0.0.1:{server.server_port}/subscription"
+                    options = {"User-Agent": "synthetic-agent"}
+                    with self.assertRaisesRegex(
+                        FetchError, "TLS certificate verification failed"
+                    ):
+                        once(url, options)
+                    with patch.dict("os.environ", {"SSL_CERT_FILE": str(cert)}):
+                        self.assertEqual(once(url, options), (body, 7200))
+                finally:
+                    server.shutdown()
+                    worker.join()
