@@ -1,7 +1,7 @@
 services:
   xray-client:
     build:
-      context: ../../available/xray-client
+      context: ./client
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -52,8 +52,8 @@ services:
         interface_name: vpn0
   xray-subscription-manager:
     build:
-      context: ../..
-      dockerfile: available/xray-subscription-manager/Dockerfile
+      context: .
+      dockerfile: subscription/Dockerfile
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     read_only: true

@@ -1,0 +1,6 @@
+**
+!client/
+!client/profile.py
+!subscription/
+!subscription/src/
+!subscription/src/*.py
