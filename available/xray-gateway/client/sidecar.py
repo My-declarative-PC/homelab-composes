@@ -87,6 +87,9 @@ def probe():
 
 
 def prepare_profile():
+    # The bind mount has the subscription manager's GID, which need not
+    # match the application project's PGID. Do not give Xray this group.
+    os.setgroups([DESIRED.parent.stat().st_gid])
     bootstrap = ipaddress.IPv4Address(os.environ.get("VPN_BOOTSTRAP_DNS", "1.1.1.1"))
     for path in (DESIRED, LAST_GOOD):
         try:
