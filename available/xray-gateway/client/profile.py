@@ -287,19 +287,3 @@ def working_config(document):
         ],
         "outbounds": [outbound],
     }
-
-
-if __name__ == "__main__":
-    import sys
-
-    try:
-        if sys.argv[1] == "generate":
-            publish(sys.argv[3], working_config(read_json(sys.argv[2])))
-        elif sys.argv[1] == "snapshot":
-            publish(sys.argv[3], read_json(sys.argv[2]))
-        elif sys.argv[1] == "address":
-            print(ipaddress.IPv4Address(sys.argv[2]))
-        else:
-            raise ValueError("invalid command")
-    except (ValueError, OSError, RecursionError):
-        sys.exit(1)  # neither traceback nor parser diagnostics may contain credentials

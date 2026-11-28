@@ -2,7 +2,6 @@ services:
   xray-client:
     build:
       context: ../../available/xray-gateway/client
-    entrypoint: ["python3", "/opt/gateway/sidecar.py"]
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -21,7 +20,6 @@ services:
     dns:
       - ${VPN_APP_DNS:-1.1.1.1}
     environment:
-      PYTHONDONTWRITEBYTECODE: "1"
       VPN_BOOTSTRAP_DNS: ${VPN_BOOTSTRAP_DNS:-1.1.1.1}
       VPN_HEALTH_URL: ${VPN_HEALTH_URL:-https://1.1.1.1/cdn-cgi/trace}
       VPN_LOCAL_IPV4: ${VPN_LOCAL_IPV4:-}

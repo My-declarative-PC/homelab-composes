@@ -1,8 +1,0 @@
-{
-  "subnet": "172.28.240.0/24",
-  "bridge_gateway": "172.28.240.1",
-  "xray_address": "172.28.240.2",
-  "local_ipv4": ["192.168.10.0/24"],
-  "secondary_ipv4": [],
-  "local_dns_ipv4": []
-}

@@ -1,7 +1,4 @@
 **
 !Dockerfile
-!entrypoint.sh
-!healthcheck.sh
 !profile.py
-!setup-network.sh
 !sidecar.py
