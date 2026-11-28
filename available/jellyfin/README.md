@@ -1,9 +1,9 @@
 # Jellyfin
 
-Jellyfin использует общий [Xray Gateway](../xray-gateway/README.md).
-Сначала подготовьте хост и `xray-vpn`; затем перенесите приложение по
-[инструкции миграции](../xray-gateway/README.md#миграция-с-amneziawg).
-TCP `8096`/`8920` и UDP `7359`/`1900` публикуются самим Jellyfin.
+Jellyfin использует [Xray-sidecar](../xray-gateway/README.md). Если туннель
+недоступен, Jellyfin выходит в интернет напрямую.
+
+TCP `8096`/`8920` и UDP `7359`/`1900` публикует `xray-client`.
 Мультикаст DLNA и UDP discovery не гарантируются одной публикацией портов:
 проверьте их отдельно с устройства в LAN.
 

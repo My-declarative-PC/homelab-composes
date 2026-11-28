@@ -35,20 +35,24 @@ services:
     devices:
       - /dev/dri:/dev/dri
     restart: unless-stopped
-    networks:
-      xray-vpn:
-        gw_priority: 100
-    dns:
-      - ${VPN_APP_DNS:-1.1.1.1}
+    network_mode: service:xray-client
     cap_drop: [NET_RAW]
-    sysctls:
-      net.ipv6.conf.all.disable_ipv6: "1"
-      net.ipv6.conf.default.disable_ipv6: "1"
+    depends_on:
+      xray-client:
+        condition: service_started
+        restart: true
     healthcheck:
       test: curl --fail http://127.0.0.1:8096/health
       interval: 1m
       timeout: 90s
       retries: 3
+  #
+  # VPN
+  #
+  xray-client:
+    extends:
+      file: ../../available/xray-gateway/xray-sidecar-compose-base.yaml
+      service: xray-client
     ports:
       - 8096:8096
       - 8920:8920 #optional
@@ -78,7 +82,7 @@ services:
 # NetWorks
 #
 networks:
-  xray-vpn:
-    external: true
   apprise_notification:
     external: true
+volumes:
+  xray-runtime:
