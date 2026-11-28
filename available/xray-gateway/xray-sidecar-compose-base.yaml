@@ -1,0 +1,40 @@
+services:
+  xray-client:
+    build:
+      context: ../../available/xray-gateway/client
+    entrypoint: ["python3", "/opt/gateway/sidecar.py"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP, KILL]
+    security_opt:
+      - no-new-privileges:true
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.ipv4.conf.all.rp_filter: "0"
+      net.ipv4.conf.default.rp_filter: "0"
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    dns:
+      - ${VPN_APP_DNS:-1.1.1.1}
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      VPN_BOOTSTRAP_DNS: ${VPN_BOOTSTRAP_DNS:-1.1.1.1}
+      VPN_HEALTH_URL: ${VPN_HEALTH_URL:-https://1.1.1.1/cdn-cgi/trace}
+      VPN_LOCAL_IPV4: ${VPN_LOCAL_IPV4:-}
+    labels:
+      autoheal-app: "false"
+      com.centurylinklabs.watchtower.enable: "false"
+    volumes:
+      - type: bind
+        source: ${XRAY_CONFIG_DIR:-../../available/xray-gateway/xray_data/config}
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z
+      # Declare this volume in the extending project so each sidecar owns its snapshot.
+      - xray-runtime:/run/xray
