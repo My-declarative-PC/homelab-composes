@@ -13,16 +13,16 @@ services:
       - ./${CONTAINER_NAME}_data/config/metadata:/metadata:Z
     environment:
       TZ: ${TZ:-Europe/Moscow}
-    network_mode: service:xray-client
+    network_mode: service:xray_abs
     cap_drop: [NET_RAW]
     depends_on:
-      xray-client:
+      xray_abs:
         condition: service_started
         restart: true
   #
   # VPN
   #
-  xray-client:
+  xray_abs:
     extends:
       file: ../../available/xray-gateway/xray-sidecar-compose-base.yaml
       service: xray-client
